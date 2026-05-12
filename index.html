@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小數與單位互換(平板電子書)</title>
+  
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 引入 React 和 ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  
+  <!-- 引入 Babel 以便在瀏覽器中編譯 JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- 自定義動畫樣式與分線樣式 -->
+  <style>
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fade-in 0.5s ease-out forwards;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .animate-shake {
+      animation: shake 0.2s ease-in-out 2;
+    }
+    .transition-transform {
+      transition-property: transform, opacity;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+      transition-duration: 700ms;
+    }
+    /* 隱藏滾動條 */
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .hide-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* 分線專用樣式 */
+    .fraction {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.15rem;
+    }
+    .fraction-num {
+      border-bottom: 2px solid currentColor;
+      padding: 0 0.2rem;
+      line-height: 1.1;
+    }
+    .fraction-den {
+      padding: 0 0.2rem;
+      line-height: 1.1;
+    }
+    .mixed-fraction {
+      display: inline-flex;
+      align-items: center;
+    }
+    .mixed-whole {
+      margin-right: 0.1rem;
+    }
+  </style>
+</head>
+<body class="bg-teal-50 font-sans text-gray-800 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // --- 圖示元件 (Icon Components) ---
+    const BookOpen = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+      </svg>
+    );
+
+    const Layers = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 12 12 17 22 12"></polyline>
+        <polyline points="2 17 12 22 22 17"></polyline>
+      </svg>
+    );
+
+    const PenTool = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
+        <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+        <path d="m2 2 7.586 7.586"></path>
+        <circle cx="11" cy="11" r="2"></circle>
+      </svg>
+    );
+
+    const CheckCircle = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+      </svg>
+    );
+
+    const ArrowRight = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+        <polyline points="12 5 19 12 12 19"></polyline>
+      </svg>
+    );
+
+    const Star = ({ size = 24, className = "", fill="none", style={} }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+    );
+
+    const RefreshCcw = ({ size = 24, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M21 2v6h-6"></path>
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 2v6h6"></path>
+      </svg>
+    );
+
+    // --- 數學分線與帶分數元件 ---
+    const Fraction = ({ num, den, className = "" }) => (
+      <div className={`fraction ${className}`}>
+        <span className="fraction-num">{num}</span>
+        <span className="fraction-den">{den}</span>
+      </div>
+    );
+
+    const MixedFraction = ({ whole, num, den, className = "" }) => (
+      <div className={`mixed-fraction ${className}`}>
+        {whole && <span className="mixed-whole">{whole}</span>}
+        <Fraction num={num} den={den} />
+      </div>
+    );
+
+    // --- 主要應用程式邏輯 ---
+    const App = () => {
+      const [activeTab, setActiveTab] = useState('intro');
+
+      return (
+        <div>
+          {/* Header */}
+          <header className="bg-white shadow-sm p-4 flex items-center justify-between sticky top-0 z-10 border-b-4 border-teal-300">
+            <div className="flex items-center gap-2 text-teal-700">
+              <BookOpen size={28} />
+              <h1 className="text-2xl font-bold">小數與單位互換(平板電子書)</h1>
+            </div>
+          </header>
+
+          <div className="flex flex-col md:flex-row max-w-6xl mx-auto mt-6 px-4 gap-6 pb-12">
+            {/* Sidebar Navigation - 移除了 overflow-x-auto 並加入 flex-wrap 和 md:overflow-hidden */}
+            <nav className="flex flex-wrap md:flex-col gap-2 w-full md:w-56 shrink-0 md:overflow-hidden pb-2 relative hide-scrollbar">
+              <TabButton 
+                active={activeTab === 'intro'} 
+                onClick={() => setActiveTab('intro')} 
+                icon={<BookOpen size={18} />} 
+                label="第一關：單位配對大師" 
+              />
+              <TabButton 
+                active={activeTab === 'balance'} 
+                onClick={() => setActiveTab('balance')} 
+                icon={<Layers size={18} />} 
+                label="第二關：拆解轉換機" 
+              />
+              <TabButton 
+                active={activeTab === 'practice'} 
+                onClick={() => setActiveTab('practice')} 
+                icon={<PenTool size={18} />} 
+                label="第三關：一步步換算" 
+              />
+            </nav>
+
+            {/* Main Content Area */}
+            <main className="flex-1 bg-white rounded-2xl shadow-lg p-6 min-h-[600px] border border-teal-100 relative">
+              {activeTab === 'intro' && <ModuleIntro onNext={() => setActiveTab('balance')} />}
+              {activeTab === 'balance' && <ModuleBalance onNext={() => setActiveTab('practice')} />}
+              {activeTab === 'practice' && <ModulePractice />}
+            </main>
+          </div>
+        </div>
+      );
+    };
+
+    // --- 子元件 ---
+    const TabButton = ({ active, onClick, icon, label }) => (
+      <button
+        onClick={onClick}
+        className={`flex items-center gap-2 px-3 py-2 text-sm rounded-xl font-bold transition-all whitespace-nowrap ${
+          active 
+            ? 'bg-teal-600 text-white shadow-md transform scale-105' 
+            : 'bg-white text-gray-600 hover:bg-teal-50 border border-gray-200'
+        }`}
+      >
+        {icon}
+        {label}
+      </button>
+    );
+
+    // 第一關：單位配對
+    const ModuleIntro = ({ onNext }) => {
+      const units = [
+        { id: 1, text: '1 角' },
+        { id: 2, text: '1 厘米' },
+        { id: 3, text: '1 毫升' },
+        { id: 4, text: '1 克' }
+      ];
+
+      const fractions = [
+        { id: 1, render: () => <div className="flex items-center justify-center"><Fraction num="1" den="10"/><span className="ml-1">元</span></div> },
+        { id: 2, render: () => <div className="flex items-center justify-center"><Fraction num="1" den="100"/><span className="ml-1">米</span></div> },
+        { id: 3, render: () => <div className="flex items-center justify-center"><Fraction num="1" den="1000"/><span className="ml-1">升</span></div> },
+        { id: 4, render: () => <div className="flex items-center justify-center"><Fraction num="1" den="1000"/><span className="ml-1">公斤</span></div> }
+      ];
+
+      const decimals = [
+        { id: 1, text: '0.1 元' },
+        { id: 2, text: '0.01 米' },
+        { id: 3, text: '0.001 升' },
+        { id: 4, text: '0.001 公斤' }
+      ];
+
+      // 將分數與小數隨機打亂，增加遊戲性
+      const [shuffledFracs, setShuffledFracs] = useState([]);
+      const [shuffledDecs, setShuffledDecs] = useState([]);
+      
+      useEffect(() => {
+        setShuffledFracs([...fractions].sort(() => Math.random() - 0.5));
+        setShuffledDecs([...decimals].sort(() => Math.random() - 0.5));
+      }, []);
+
+      const [solvedIds, setSolvedIds] = useState([]);
+      const [selUnit, setSelUnit] = useState(null);
+      const [selFrac, setSelFrac] = useState(null);
+      const [selDec, setSelDec] = useState(null);
+      const [feedback, setFeedback] = useState('');
+      const [isChecking, setIsChecking] = useState(false);
+
+      const handleSelect = (type, id) => {
+        if (solvedIds.includes(id) || isChecking) return;
+        if (type === 'unit') setSelUnit(id);
+        if (type === 'frac') setSelFrac(id);
+        if (type === 'dec') setSelDec(id);
+      };
+
+      // 當三個項目都被選中時進行檢查
+      useEffect(() => {
+        if (selUnit !== null && selFrac !== null && selDec !== null) {
+          setIsChecking(true);
+          if (selUnit === selFrac && selFrac === selDec) {
+            setFeedback('配對成功！🎉');
+            setTimeout(() => {
+              setSolvedIds(prev => [...prev, selUnit]);
+              setSelUnit(null);
+              setSelFrac(null);
+              setSelDec(null);
+              setFeedback('');
+              setIsChecking(false);
+            }, 1200);
+          } else {
+            setFeedback('不對喔，請確認單位、分數和小數是否都互相對應！🤔');
+            setTimeout(() => {
+              setSelUnit(null);
+              setSelFrac(null);
+              setSelDec(null);
+              setFeedback('');
+              setIsChecking(false);
+            }, 2000);
+          }
+        }
+      }, [selUnit, selFrac, selDec]);
+
+      const isComplete = solvedIds.length === units.length;
+
+      return (
+        <div className="flex flex-col h-full animate-fade-in relative">
+          <h2 className="text-2xl font-bold text-teal-800 mb-2 border-b-4 border-teal-200 pb-2 inline-block">第一關：單位配對大師</h2>
+          <p className="text-gray-600 mb-6 text-lg">
+            先點擊左邊的小單位，再點對應的分數和小數來配對吧！
+          </p>
+
+          {feedback && (
+            <div className={`p-3 rounded-lg mb-4 text-center font-bold text-lg absolute top-24 left-1/2 transform -translate-x-1/2 z-20 shadow-lg animate-fade-in ${feedback.includes('成功') ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700 animate-shake'}`}>
+              {feedback}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 mt-2">
+            {/* 左側：小單位 */}
+            <div className="flex flex-col gap-4">
+              <h3 className="text-xl font-bold text-gray-700 text-center bg-gray-100 py-2 rounded-lg">1. 選擇小單位</h3>
+              {units.map(u => (
+                <div 
+                  key={`u-${u.id}`}
+                  onClick={() => handleSelect('unit', u.id)}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-center text-2xl font-bold min-h-[80px] relative ${
+                    solvedIds.includes(u.id) ? 'bg-gray-100 border-gray-300 text-gray-400 opacity-50' :
+                    selUnit === u.id ? 'bg-teal-100 border-teal-500 shadow-md scale-105 ring-2 ring-teal-300' : 'bg-white border-teal-200 hover:bg-teal-50'
+                  }`}
+                >
+                  {u.text}
+                  {solvedIds.includes(u.id) && <CheckCircle className="absolute right-4 text-green-500" size={24}/>}
+                </div>
+              ))}
+            </div>
+
+            {/* 中間：分數 */}
+            <div className="flex flex-col gap-4">
+              <h3 className="text-xl font-bold text-gray-700 text-center bg-gray-100 py-2 rounded-lg">2. 選擇分數表達</h3>
+              {shuffledFracs.map(f => {
+                const isSolved = solvedIds.includes(f.id);
+                return (
+                  <div 
+                    key={`f-${f.id}`}
+                    onClick={() => handleSelect('frac', f.id)}
+                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-center text-2xl font-mono min-h-[80px] relative ${
+                      isSolved ? 'bg-gray-100 border-gray-300 text-gray-400 opacity-50' :
+                      selFrac === f.id ? 'bg-blue-100 border-blue-500 shadow-md scale-105 ring-2 ring-blue-300' : 'bg-yellow-50 border-yellow-400 text-gray-700 hover:bg-yellow-100'
+                    }`}
+                  >
+                    {f.render()}
+                    {isSolved && <CheckCircle className="absolute right-4 text-green-500" size={24}/>}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 右側：小數 */}
+            <div className="flex flex-col gap-4">
+              <h3 className="text-xl font-bold text-gray-700 text-center bg-gray-100 py-2 rounded-lg">3. 選擇小數表達</h3>
+              {shuffledDecs.map(d => {
+                const isSolved = solvedIds.includes(d.id);
+                return (
+                  <div 
+                    key={`d-${d.id}`}
+                    onClick={() => handleSelect('dec', d.id)}
+                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-center text-2xl font-mono font-bold min-h-[80px] relative ${
+                      isSolved ? 'bg-gray-100 border-gray-300 text-gray-400 opacity-50' :
+                      selDec === d.id ? 'bg-purple-100 border-purple-500 shadow-md scale-105 ring-2 ring-purple-300' : 'bg-pink-50 border-pink-400 text-gray-700 hover:bg-pink-100'
+                    }`}
+                  >
+                    {d.text}
+                    {isSolved && <CheckCircle className="absolute right-4 text-green-500" size={24}/>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {isComplete && (
+            <div className="mt-8 text-center animate-bounce">
+              <button onClick={onNext} className="bg-orange-500 hover:bg-orange-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg flex items-center justify-center gap-2 mx-auto">
+                基礎穩固！進入拆解轉換機 <ArrowRight />
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // 第二關：拆解轉換機 (8題挑戰)
+    const ModuleBalance = ({ onNext }) => {
+      const [step, setStep] = useState(0); // 0: init, 1: fraction, 2: decimal
+      const [exIndex, setExIndex] = useState(0);
+
+      // 8題挑戰，涵蓋 元角、長度、容量、重量
+      const examples = [
+        {
+          title: "第一題：錢幣換算", desc: "成人巴士車費是 16元2角。把它換算成「元」。",
+          initBox: <span>16元 2角</span>, step1Box: <MixedFraction whole="16" num="2" den="10" className="text-3xl" />, step1Unit: "元", step2Box: <span>16.2</span>, step2Unit: "元",
+          btn1: "第一步：把「角」變成「元」的分數", btn2: "第二步：把分數寫成小數",
+          label1: "1角 = 1/10元，所以 2角 是十分之二元！", ansText: "成功！16元2角 = 16.2元！"
+        },
+        {
+          title: "第二題：錢幣換算", desc: "小童車費是 8元1角。把它換算成「元」。",
+          initBox: <span>8元 1角</span>, step1Box: <MixedFraction whole="8" num="1" den="10" className="text-3xl" />, step1Unit: "元", step2Box: <span>8.1</span>, step2Unit: "元",
+          btn1: "第一步：把「角」變成「元」的分數", btn2: "第二步：把分數寫成小數",
+          label1: "1角 就是十分之一元！", ansText: "成功！8元1角 = 8.1元！"
+        },
+        {
+          title: "第三題：長度換算", desc: "青馬大橋長 2公里160米。把它換算成「公里」。",
+          initBox: <span>2公里 160米</span>, step1Box: <MixedFraction whole="2" num="160" den="1000" className="text-3xl" />, step1Unit: "公里", step2Box: <span>2.16</span>, step2Unit: "公里",
+          btn1: "第一步：把「米」變成「公里」的分數", btn2: "第二步：把分數寫成小數 (去掉末尾的0)",
+          label1: "1000米 = 1公里。160米 = 160/1000 公里！", ansText: "成功！2公里160米 = 2.16公里！"
+        },
+        {
+          title: "第四題：長度換算", desc: "詠桐高 138厘米。把它換算成「米」。",
+          initBox: <span>138厘米</span>, step1Box: <MixedFraction whole="1" num="38" den="100" className="text-3xl" />, step1Unit: "米", step2Box: <span>1.38</span>, step2Unit: "米",
+          btn1: "第一步：把 138/100 米化為帶分數", btn2: "第二步：把分數寫成小數",
+          label1: "100厘米 = 1米。138厘米 包含 1米和 38厘米！", ansText: "成功！138厘米 = 1.38米！"
+        },
+        {
+          title: "第五題：容量換算", desc: "果汁有 750毫升。把它換算成「升」。",
+          initBox: <span>750毫升</span>, step1Box: <Fraction num="750" den="1000" className="text-3xl" />, step1Unit: "升", step2Box: <span>0.75</span>, step2Unit: "升",
+          btn1: "第一步：把「毫升」變成「升」的分數", btn2: "第二步：把分數寫成小數 (去掉末尾的0)",
+          label1: "1000毫升 = 1升。750毫升 = 750/1000 升！", ansText: "成功！750毫升 = 0.75升！"
+        },
+        {
+          title: "第六題：重量換算", desc: "木瓜重 1公斤800克。把它換算成「公斤」。",
+          initBox: <span>1公斤 800克</span>, step1Box: <MixedFraction whole="1" num="800" den="1000" className="text-3xl" />, step1Unit: "公斤", step2Box: <span>1.8</span>, step2Unit: "公斤",
+          btn1: "第一步：把「克」變成「公斤」的分數", btn2: "第二步：把分數寫成小數 (去掉末尾的0)",
+          label1: "1000克 = 1公斤。800克 = 800/1000 公斤！", ansText: "成功！1公斤800克 = 1.8公斤！"
+        },
+        {
+          title: "第七題：長度換算 (大變小 反向思考)", desc: "沙畫顏料瓶子高 8.5厘米。把它換算成「毫米」。",
+          initBox: <span>8.5厘米</span>, step1Box: <MixedFraction whole="8" num="5" den="10" className="text-3xl" />, step1Unit: "厘米", step2Box: <span>85</span>, step2Unit: "毫米",
+          btn1: "第一步：把 0.5 變成分母是 10 的分數", btn2: "第二步：把它換算成「毫米」",
+          label1: "8.5 = 8又5/10厘米，等於 8厘米 5毫米 (80+5)！", ansText: "成功！8.5厘米 是 85毫米！"
+        },
+        {
+          title: "第八題：重量換算 (大變小 反向思考)", desc: "西瓜重 2.05公斤。把它換算成「克」。",
+          initBox: <span>2.05公斤</span>, step1Box: <MixedFraction whole="2" num="50" den="1000" className="text-3xl" />, step1Unit: "公斤", step2Box: <span>2050</span>, step2Unit: "克",
+          btn1: "第一步：把 0.05 變成分母是 1000 的分數", btn2: "第二步：把它換算成「克」",
+          label1: "0.05 是百分之五，等於千分之五十 (50/1000)！", ansText: "破解迷思！2.05公斤 是 2050克，不是 250克喔！"
+        }
+      ];
+
+      const currentEx = examples[exIndex];
+
+      return (
+        <div className="flex flex-col h-full animate-fade-in">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-2xl font-bold text-teal-800 border-b-4 border-teal-200 pb-2 inline-block">第二關：拆解轉換機</h2>
+            <div className="text-teal-600 font-bold bg-teal-100 px-4 py-1 rounded-full text-sm">
+              挑戰 {exIndex + 1} / {examples.length}
+            </div>
+          </div>
+          <p className="text-gray-600 mb-6 text-lg">
+            透過轉換機，我們能清楚看見混合單位如何變成帶分數，最後變成小數！
+          </p>
+
+          {/* 視覺轉換機區域 */}
+          <div className="bg-teal-50 rounded-2xl p-6 mb-8 relative flex flex-col items-center min-h-[300px] border-4 border-dashed border-teal-200">
+            <h3 className="text-xl font-bold text-teal-700 mb-6 bg-white px-4 py-1 rounded-full shadow-sm">{currentEx.title}</h3>
+            
+            <div className="flex flex-col items-center justify-center w-full flex-1 gap-6 relative">
+              
+              {/* Step 0: 原始狀態 */}
+              <div className={`transition-transform duration-700 absolute ${step === 0 ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-16 scale-75'}`}>
+                <div className="bg-yellow-100 border-4 border-yellow-400 text-3xl font-bold text-gray-800 px-8 py-6 rounded-2xl shadow-lg flex items-center justify-center min-w-[280px]">
+                  {currentEx.initBox}
+                </div>
+              </div>
+
+              {/* Step 1: 分數狀態 */}
+              <div className={`transition-transform duration-700 absolute ${step === 1 ? 'opacity-100 translate-y-0 scale-100' : step > 1 ? 'opacity-0 -translate-y-16 scale-75' : 'opacity-0 translate-y-16 scale-75'}`}>
+                <div className="bg-blue-100 border-4 border-blue-400 text-3xl font-bold text-blue-900 px-8 py-6 rounded-2xl shadow-lg flex items-center justify-center min-w-[280px] gap-2">
+                  {currentEx.step1Box} <span className="text-2xl">{currentEx.step1Unit}</span>
+                </div>
+              </div>
+
+              {/* Step 2: 小數/結果狀態 */}
+              <div className={`transition-transform duration-700 absolute ${step === 2 ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-16 scale-75'}`}>
+                <div className="bg-green-100 border-4 border-green-500 text-4xl font-bold text-green-800 px-8 py-6 rounded-2xl shadow-xl flex items-center justify-center min-w-[280px] gap-2">
+                  {currentEx.step2Box} <span className="text-2xl">{currentEx.step2Unit}</span>
+                </div>
+              </div>
+              
+              {/* 裝飾性箭頭或齒輪 */}
+              <div className="absolute right-4 top-1/2 transform -translate-y-1/2 opacity-20">
+                <Layers size={80} />
+              </div>
+            </div>
+          </div>
+
+          {/* 控制與解說面板 */}
+          <div className="text-center max-w-2xl mx-auto h-32 flex flex-col items-center justify-center">
+            {step === 0 && (
+              <div className="animate-fade-in">
+                <div className="text-xl mb-4 text-gray-700">{currentEx.desc}</div>
+                <button onClick={() => setStep(1)} className="bg-blue-500 hover:bg-blue-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-md transition-transform hover:scale-105">
+                  {currentEx.btn1}
+                </button>
+              </div>
+            )}
+            {step === 1 && (
+              <div className="animate-fade-in">
+                <p className="text-xl mb-4 text-teal-800 font-bold bg-teal-100 px-4 py-1 rounded inline-block">{currentEx.label1}</p>
+                <br/>
+                <button onClick={() => setStep(2)} className="bg-green-500 hover:bg-green-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-md transition-transform hover:scale-105 mt-2">
+                  {currentEx.btn2}
+                </button>
+              </div>
+            )}
+            {step === 2 && (
+              <div className="animate-bounce mt-4">
+                <p className="text-2xl mb-4 text-green-600 font-bold flex items-center justify-center gap-2">
+                  <CheckCircle size={32} /> {currentEx.ansText}
+                </p>
+                {exIndex < examples.length - 1 ? (
+                  <button onClick={() => { setExIndex(i => i + 1); setStep(0); }} className="bg-teal-600 hover:bg-teal-700 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg flex items-center justify-center gap-2 mx-auto">
+                    下一題挑戰 <ArrowRight />
+                  </button>
+                ) : (
+                  <button onClick={onNext} className="bg-orange-500 hover:bg-orange-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg flex items-center justify-center gap-2 mx-auto">
+                    過關！進入實戰練習 <ArrowRight />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    // 第三關：一步步換算 (Guided Practice 增加至8題)
+    const ModulePractice = () => {
+      // stages: 1 (ask relation), 2 (ask fraction), 3 (ask decimal), 4 (complete)
+      const [stage, setStage] = useState(1); 
+      const [probIndex, setProbIndex] = useState(0);
+      const [ans1, setAns1] = useState('');
+      const [ans2, setAns2] = useState('');
+      const [ans3, setAns3] = useState('');
+      const [errorMsg, setErrorMsg] = useState('');
+
+      // 8題挑戰，涵蓋 長度、重量、容量 的換算
+      const problems = [
+        { title: "3公斤 70克 = ? 公斤", unitL: "公斤", unitS: "克", valWhole: 3, valPart: 70, q1Relation: 1000, q2FractionNum: 70, q3Decimal: 3.07 },
+        { title: "9米 9厘米 = ? 米", unitL: "米", unitS: "厘米", valWhole: 9, valPart: 9, q1Relation: 100, q2FractionNum: 9, q3Decimal: 9.09 },
+        { title: "750毫升 = ? 升", unitL: "升", unitS: "毫升", valWhole: 0, valPart: 750, q1Relation: 1000, q2FractionNum: 750, q3Decimal: 0.75 },
+        { title: "150克 = ? 公斤", unitL: "公斤", unitS: "克", valWhole: 0, valPart: 150, q1Relation: 1000, q2FractionNum: 150, q3Decimal: 0.15 },
+        { title: "2公里 160米 = ? 公里", unitL: "公里", unitS: "米", valWhole: 2, valPart: 160, q1Relation: 1000, q2FractionNum: 160, q3Decimal: 2.16 },
+        { title: "2升 30毫升 = ? 升", unitL: "升", unitS: "毫升", valWhole: 2, valPart: 30, q1Relation: 1000, q2FractionNum: 30, q3Decimal: 2.03 },
+        { title: "1公斤 800克 = ? 公斤", unitL: "公斤", unitS: "克", valWhole: 1, valPart: 800, q1Relation: 1000, q2FractionNum: 800, q3Decimal: 1.8 },
+        { title: "1米 38厘米 = ? 米", unitL: "米", unitS: "厘米", valWhole: 1, valPart: 38, q1Relation: 100, q2FractionNum: 38, q3Decimal: 1.38 }
+      ];
+
+      const problem = problems[probIndex];
+
+      const submitStep1 = () => {
+        if (parseInt(ans1) === problem.q1Relation) {
+          setStage(2); setErrorMsg('');
+        } else {
+          setErrorMsg(`提示：1 ${problem.unitL} 等於多少 ${problem.unitS} 呢？(是 10, 100 還是 1000？)`);
+        }
+      };
+
+      const submitStep2 = () => {
+        if (parseInt(ans2) === problem.q2FractionNum) {
+          setStage(3); setErrorMsg('');
+        } else {
+          setErrorMsg(`看清楚題目，現在有幾${problem.unitS}要換算成分子呢？`);
+        }
+      };
+
+      const submitStep3 = () => {
+        if (parseFloat(ans3) === problem.q3Decimal) {
+          setStage(4); setErrorMsg('');
+        } else {
+          setErrorMsg(`計算錯誤：請確認小數點的位置！(提示正確答案是 ${problem.q3Decimal})`);
+        }
+      };
+
+      const nextProblem = () => {
+        setProbIndex(prev => prev + 1);
+        setStage(1); setAns1(''); setAns2(''); setAns3(''); setErrorMsg('');
+      };
+
+      const resetAll = () => {
+        setProbIndex(0);
+        setStage(1); setAns1(''); setAns2(''); setAns3(''); setErrorMsg('');
+      };
+
+      return (
+        <div className="flex flex-col h-full animate-fade-in">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-2xl font-bold text-teal-800 border-b-4 border-teal-200 pb-2 inline-block">第三關：一步一步換算</h2>
+            <div className="text-teal-600 font-bold bg-teal-100 px-4 py-1 rounded-full text-sm">
+              進度 {probIndex + 1} / {problems.length}
+            </div>
+          </div>
+          <p className="text-gray-600 mb-6 text-lg">跟著提示一步步填空，把混合單位換算成小數！(這題很容易粗心出錯喔！)</p>
+
+          <div className="bg-[#1e3a3a] text-white p-6 md:p-8 rounded-xl font-mono text-xl md:text-2xl shadow-xl max-w-3xl mx-auto w-full relative overflow-hidden flex flex-col gap-6 min-h-[400px]">
+            
+            <div className="text-center text-yellow-300 font-bold border-b border-white/20 pb-4 text-3xl">
+              題目：{problem.title}
+            </div>
+            
+            {/* 步驟一：確認單位關係 */}
+            <div className="flex items-center gap-4 animate-fade-in bg-white/10 p-4 rounded-lg">
+              <span className="text-teal-300 font-bold">第一步：</span>
+              <span>1 {problem.unitL} = </span>
+              {stage === 1 ? (
+                <div className="flex gap-2">
+                  <input type="number" value={ans1} onChange={e => setAns1(e.target.value)} className="w-24 text-center bg-transparent border-b-2 border-white focus:outline-none focus:border-yellow-300 text-white" placeholder="?"/>
+                  <button onClick={submitStep1} className="text-sm bg-yellow-500 hover:bg-yellow-600 text-black px-3 py-1 rounded font-sans font-bold">確定</button>
+                </div>
+              ) : (
+                <span className="text-yellow-300 font-bold border-b-2 border-yellow-300 px-2">{problem.q1Relation}</span>
+              )}
+              <span>{problem.unitS}</span>
+            </div>
+
+            {/* 步驟二：分數轉換 */}
+            {stage >= 2 && (
+              <div className="flex items-center gap-4 animate-fade-in bg-white/10 p-4 rounded-lg">
+                <span className="text-teal-300 font-bold">第二步：</span>
+                <span>{problem.valPart} {problem.unitS} = </span>
+                {stage === 2 ? (
+                  <div className="flex items-center gap-2">
+                    <div className="flex flex-col items-center">
+                      <input type="number" value={ans2} onChange={e => setAns2(e.target.value)} className="w-16 text-center bg-transparent border-b-2 border-white focus:outline-none focus:border-yellow-300 text-white mb-1" placeholder="?"/>
+                      <span className="border-t-2 border-white w-full text-center">{problem.q1Relation}</span>
+                    </div>
+                    <button onClick={submitStep2} className="text-sm bg-yellow-500 hover:bg-yellow-600 text-black px-3 py-1 rounded font-sans font-bold">確定</button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <Fraction num={<span className="text-yellow-300 font-bold">{problem.q2FractionNum}</span>} den={problem.q1Relation} />
+                  </div>
+                )}
+                <span>{problem.unitL}</span>
+              </div>
+            )}
+
+            {/* 步驟三：總和與小數 */}
+            {stage >= 3 && (
+              <div className="flex flex-col gap-4 animate-fade-in bg-white/10 p-4 rounded-lg">
+                <div className="flex items-center gap-4">
+                  <span className="text-teal-300 font-bold">第三步：</span>
+                  <span>{problem.valWhole > 0 ? problem.valWhole + problem.unitL + ' ' : ''}{problem.valPart}{problem.unitS}</span>
+                  <span>=</span>
+                  <MixedFraction whole={problem.valWhole > 0 ? problem.valWhole : null} num={problem.q2FractionNum} den={problem.q1Relation} className="text-yellow-300 font-bold"/>
+                  <span>{problem.unitL}</span>
+                </div>
+                
+                <div className="flex items-center gap-4 pl-[104px]">
+                  <span>=</span>
+                  {stage === 3 ? (
+                    <div className="flex gap-2 items-center">
+                      <input type="number" step="0.01" value={ans3} onChange={e => setAns3(e.target.value)} className="w-24 text-center bg-transparent border-b-2 border-white focus:outline-none focus:border-yellow-300 text-white" placeholder="?"/>
+                      <span className="ml-1">{problem.unitL}</span>
+                      <button onClick={submitStep3} className="text-sm bg-yellow-500 hover:bg-yellow-600 text-black px-3 py-1 rounded font-sans font-bold ml-2">確定</button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span className="text-green-400 font-bold text-3xl border-b-2 border-green-400 px-2">{problem.q3Decimal}</span>
+                      <span>{problem.unitL}</span>
+                      <CheckCircle size={28} className="text-green-400 ml-2" />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 錯誤提示 */}
+            {errorMsg && (
+              <div className="bg-red-500 text-white text-base font-sans p-3 rounded-lg text-center mt-2 animate-shake shadow-lg">
+                {errorMsg}
+              </div>
+            )}
+          </div>
+
+          {/* 答對後的回應與下一題按鈕 - 移至左邊活頁的下方空白處 */}
+          {stage === 4 && (
+            <React.Fragment>
+              {/* 電腦版：左側浮動面板 (利用 absolute 定位到左方導覽列下方) */}
+              <div className="hidden md:flex absolute bottom-0 -left-[240px] w-56 flex-col animate-fade-in z-20">
+                <div className="bg-gradient-to-b from-yellow-50 to-orange-50 border-2 border-orange-300 p-5 rounded-2xl shadow-xl flex flex-col items-center text-center transform -rotate-1 hover:rotate-0 transition-transform">
+                  <div className="flex gap-2 mb-3 text-orange-500">
+                    <Star size={24} fill="currentColor" className="animate-bounce" style={{animationDelay: '0s'}}/>
+                    <Star size={32} fill="currentColor" className="animate-bounce" style={{animationDelay: '0.2s'}}/>
+                    <Star size={24} fill="currentColor" className="animate-bounce" style={{animationDelay: '0.4s'}}/>
+                  </div>
+                  <h3 className="text-xl font-bold text-green-600 mb-2 drop-shadow-sm">完全正確！</h3>
+                  <p className="text-gray-700 mb-5 text-sm font-bold bg-white/60 p-2 rounded-lg">記住：千分之幾，小數點後就有三位數字喔！</p>
+                  
+                  {probIndex < problems.length - 1 ? (
+                    <button onClick={nextProblem} className="flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-full font-bold transition-all hover:scale-105 shadow-md w-full text-base">
+                      下一題 <ArrowRight size={18} />
+                    </button>
+                  ) : (
+                    <button onClick={resetAll} className="flex items-center justify-center gap-2 bg-teal-100 hover:bg-teal-200 text-teal-800 px-4 py-2 rounded-full font-bold transition-all hover:scale-105 shadow-md w-full text-base">
+                      <RefreshCcw size={16} /> 再練習一次
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 手機版：下方一般顯示 */}
+              <div className="md:hidden mt-6 self-center text-center animate-fade-in flex flex-col items-center w-full mx-auto bg-gradient-to-b from-yellow-50 to-orange-50 p-6 rounded-2xl shadow-md border-2 border-orange-300">
+                <div className="flex gap-2 mb-3 text-orange-500">
+                  <Star size={32} fill="currentColor" className="animate-bounce" style={{animationDelay: '0s'}}/>
+                  <Star size={40} fill="currentColor" className="animate-bounce" style={{animationDelay: '0.2s'}}/>
+                  <Star size={32} fill="currentColor" className="animate-bounce" style={{animationDelay: '0.4s'}}/>
+                </div>
+                <h3 className="text-2xl font-bold text-green-600 mb-2 drop-shadow-sm">完全正確！</h3>
+                <p className="text-gray-700 mb-6 text-base font-bold bg-white/60 p-3 rounded-lg">記住：千分之幾，小數點後就有三位數字喔！</p>
+                
+                {probIndex < problems.length - 1 ? (
+                  <button onClick={nextProblem} className="flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-8 py-3 rounded-full font-bold transition-all hover:scale-105 shadow-lg w-full text-xl">
+                    下一題挑戰 <ArrowRight size={24} />
+                  </button>
+                ) : (
+                  <button onClick={resetAll} className="flex items-center justify-center gap-2 bg-teal-100 hover:bg-teal-200 text-teal-800 px-8 py-3 rounded-full font-bold transition-all hover:scale-105 shadow-lg w-full text-xl">
+                    <RefreshCcw size={20} /> 再練習一次
+                  </button>
+                )}
+              </div>
+            </React.Fragment>
+          )}
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
